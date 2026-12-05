@@ -36,12 +36,11 @@ function buildEncryptedLoader(encodedPayload: string, keyBytes: Buffer): string 
 
   const obfuscatedShell = JavaScriptObfuscator.obfuscate(rawLoader, {
     compact: true,
-    controlFlowFlattening: true,
-    controlFlowFlatteningThreshold: 0.75,
+    controlFlowFlattening: false,
     identifierNamesGenerator: 'hexadecimal',
     renameGlobals: false,
     stringArray: true,
-    stringArrayEncoding: ['rc4'],
+    stringArrayEncoding: ['base64'],
     stringArrayThreshold: 0.75,
   }).getObfuscatedCode();
 
@@ -49,8 +48,7 @@ function buildEncryptedLoader(encodedPayload: string, keyBytes: Buffer): string 
     throw new Error('Encrypted loader placeholder missing after obfuscation');
   }
 
-  const finalLoader = obfuscatedShell.replace('__CIPHER_ARG__', JSON.stringify(encodedPayload));
-  return `/* ${CONTACT_NOTICE} */\n${finalLoader}`;
+  return `/* ${CONTACT_NOTICE} */\n${obfuscatedShell.replace('__CIPHER_ARG__', JSON.stringify(encodedPayload))}`;
 }
 
 function sourceProtectionPlugin(): Plugin {
@@ -63,6 +61,12 @@ function sourceProtectionPlugin(): Plugin {
         const item = bundle[fileName];
 
         if (item.type === 'chunk') {
+          // Keep vendor chunk (React/Lucide) fast and lightweight; obfuscate & encrypt app code
+          if (fileName.includes('vendor')) {
+            item.code = `/* ${CONTACT_NOTICE} */\n${item.code}`;
+            continue;
+          }
+
           const obfuscated = JavaScriptObfuscator.obfuscate(item.code, {
             compact: true,
             controlFlowFlattening: false,
@@ -70,16 +74,16 @@ function sourceProtectionPlugin(): Plugin {
             identifierNamesGenerator: 'hexadecimal',
             renameGlobals: false,
             selfDefending: false,
-            splitStrings: true,
-            splitStringsChunkLength: 10,
+            splitStrings: false,
             stringArray: true,
-            stringArrayEncoding: ['rc4'],
-            stringArrayThreshold: 0.75,
-            transformObjectKeys: true,
+            stringArrayEncoding: ['base64'],
+            stringArrayThreshold: 0.65,
+            transformObjectKeys: false,
           }).getObfuscatedCode();
 
+          // Only wrap standalone entry chunks without relative static imports
           if (item.isEntry && item.imports.length === 0) {
-            const key = crypto.randomBytes(24);
+            const key = crypto.randomBytes(16);
             const encrypted = encryptPayload(obfuscated, key);
             item.code = buildEncryptedLoader(encrypted, key);
           } else {
@@ -107,7 +111,9 @@ export default defineConfig({
     minify: 'esbuild',
     rollupOptions: {
       output: {
-        inlineDynamicImports: true,
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'lucide-react'],
+        },
       },
     },
   },

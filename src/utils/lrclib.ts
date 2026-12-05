@@ -42,6 +42,19 @@ function normalizeParsedLinesToHinglish(lines: LyricLine[]): LyricLine[] {
     .filter((line) => line.text.length > 0);
 }
 
+async function fetchWithTimeout(url: string, timeoutMs = 4000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /**
  * Fetches synced timestamped lyrics from LRCLIB for a given song and artist.
  * Prefers Romanized/Hinglish tracks and transliterates Devanagari Hindi to Hinglish automatically.
@@ -62,16 +75,14 @@ export async function fetchSyncedLyricsForSong(
     url.searchParams.set('track_name', title);
     url.searchParams.set('artist_name', artist);
 
-    const res = await fetch(url.toString(), {
-      headers: { Accept: 'application/json' },
-    });
+    const res = await fetchWithTimeout(url.toString(), 4000);
     if (!res.ok) return null;
 
     const data = (await res.json()) as LrcSearchRecord[];
     if (!Array.isArray(data) || data.length === 0) {
       const fallbackUrl = new URL('https://lrclib.net/api/search');
       fallbackUrl.searchParams.set('q', `${title} ${artist}`);
-      const res2 = await fetch(fallbackUrl.toString());
+      const res2 = await fetchWithTimeout(fallbackUrl.toString(), 4000);
       if (!res2.ok) return null;
       const data2 = (await res2.json()) as LrcSearchRecord[];
       return pickBestLrcMatch(data2, bpm, cacheKey);
