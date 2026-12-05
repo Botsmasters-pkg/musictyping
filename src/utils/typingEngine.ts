@@ -1,4 +1,5 @@
 import type { Grade, KeyStat, LyricLine, TypingOptions } from '../types';
+import { toHinglish } from './transliterate';
 
 export interface CharDiff {
   expected: string;
@@ -23,7 +24,7 @@ export function normalizeLyricText(
   text: string,
   options: Pick<TypingOptions, 'punctuation' | 'capitalization'>,
 ): string {
-  let result = text.trim().replace(/\s+/g, ' ');
+  let result = toHinglish(text).trim().replace(/\s+/g, ' ');
   if (!options.punctuation) {
     result = result
       .replace(/[.,!?;:"'()\[\]{}\-—–…]/g, '')

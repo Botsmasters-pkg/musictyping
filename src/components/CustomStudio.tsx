@@ -2,6 +2,7 @@ import { Music, Play, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import type { Difficulty, Genre, Song } from '../types';
 import { searchLrclibTracks, type LrcSearchRecord } from '../utils/lrclib';
+import { toHinglish } from '../utils/transliterate';
 import { parseLyricsInput } from '../utils/typingEngine';
 import { extractYouTubeId, getYouTubeThumbnail } from '../utils/youtube';
 
@@ -40,7 +41,11 @@ export function CustomStudio({ onCreateAndPlay }: CustomStudioProps) {
     setTitle(rec.trackName);
     setArtist(rec.artistName);
     const lrc = rec.syncedLyrics || rec.plainLyrics || '';
-    setLyricsText(lrc);
+    const converted = lrc
+      .split(/\r?\n/)
+      .map((line) => toHinglish(line))
+      .join('\n');
+    setLyricsText(converted);
     setLrcResults([]);
   };
 

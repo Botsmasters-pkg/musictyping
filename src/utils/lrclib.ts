@@ -1,4 +1,5 @@
 import type { LyricLine } from '../types';
+import { containsDevanagari, toHinglish } from './transliterate';
 import { parseLyricsInput } from './typingEngine';
 
 export interface LrcSearchRecord {
@@ -11,7 +12,7 @@ export interface LrcSearchRecord {
   plainLyrics?: string | null;
 }
 
-const CACHE_PREFIX = 'lt_lrclib_cache_v1_';
+const CACHE_PREFIX = 'lt_lrclib_cache_v2_';
 
 function getCachedLines(key: string): LyricLine[] | null {
   try {
@@ -32,9 +33,18 @@ function setCachedLines(key: string, lines: LyricLine[]): void {
   }
 }
 
+function normalizeParsedLinesToHinglish(lines: LyricLine[]): LyricLine[] {
+  return lines
+    .map((line) => ({
+      ...line,
+      text: toHinglish(line.text),
+    }))
+    .filter((line) => line.text.length > 0);
+}
+
 /**
  * Fetches synced timestamped lyrics from LRCLIB for a given song and artist.
- * Falls back gracefully to null if unavailable.
+ * Prefers Romanized/Hinglish tracks and transliterates Devanagari Hindi to Hinglish automatically.
  */
 export async function fetchSyncedLyricsForSong(
   title: string,
@@ -59,7 +69,6 @@ export async function fetchSyncedLyricsForSong(
 
     const data = (await res.json()) as LrcSearchRecord[];
     if (!Array.isArray(data) || data.length === 0) {
-      // Retry with general query
       const fallbackUrl = new URL('https://lrclib.net/api/search');
       fallbackUrl.searchParams.set('q', `${title} ${artist}`);
       const res2 = await fetch(fallbackUrl.toString());
@@ -79,18 +88,35 @@ function pickBestLrcMatch(
   bpm: number,
   cacheKey: string,
 ): { lines: LyricLine[]; hasSyncedTimestamps: boolean } | null {
-  const withSynced = records.find((r) => r.syncedLyrics && r.syncedLyrics.trim().length > 0);
-  if (withSynced?.syncedLyrics) {
-    const parsed = parseLyricsInput(withSynced.syncedLyrics, bpm);
+  // Prefer synced lyrics already in Roman/Hinglish script before falling back to Devanagari
+  const romanSynced = records.find(
+    (r) =>
+      r.syncedLyrics &&
+      r.syncedLyrics.trim().length > 0 &&
+      !containsDevanagari(r.syncedLyrics),
+  );
+  const anySynced =
+    romanSynced ?? records.find((r) => r.syncedLyrics && r.syncedLyrics.trim().length > 0);
+
+  if (anySynced?.syncedLyrics) {
+    const parsed = normalizeParsedLinesToHinglish(parseLyricsInput(anySynced.syncedLyrics, bpm));
     if (parsed.length > 0) {
       setCachedLines(cacheKey, parsed);
       return { lines: parsed, hasSyncedTimestamps: true };
     }
   }
 
-  const withPlain = records.find((r) => r.plainLyrics && r.plainLyrics.trim().length > 0);
-  if (withPlain?.plainLyrics) {
-    const parsed = parseLyricsInput(withPlain.plainLyrics, bpm);
+  const romanPlain = records.find(
+    (r) =>
+      r.plainLyrics &&
+      r.plainLyrics.trim().length > 0 &&
+      !containsDevanagari(r.plainLyrics),
+  );
+  const anyPlain =
+    romanPlain ?? records.find((r) => r.plainLyrics && r.plainLyrics.trim().length > 0);
+
+  if (anyPlain?.plainLyrics) {
+    const parsed = normalizeParsedLinesToHinglish(parseLyricsInput(anyPlain.plainLyrics, bpm));
     if (parsed.length > 0) {
       return { lines: parsed, hasSyncedTimestamps: false };
     }
