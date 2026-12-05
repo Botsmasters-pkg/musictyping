@@ -298,27 +298,13 @@ export function SongPlayerPage({
     return () => window.clearInterval(t);
   }, [phase]);
 
-  // Video timestamp synchronization for Flow and Practice modes
+  // Video timestamp synchronization for Practice mode (Flow advances on line completion)
   const handleVideoTimeUpdate = useCallback(
     (sec: number) => {
       setVideoTimeSec(sec);
       if (phase !== 'playing' || !activeLineObj) return;
 
-      if (mode === 'flow') {
-        // Auto-advance line if YouTube video moved past current line's end timestamp
-        const syncedIdx = normalizedLines.findIndex((l, idx) => {
-          const nextStart = normalizedLines[idx + 1]?.startSec ?? l.endSec + 2;
-          return sec >= l.startSec && sec < nextStart;
-        });
-        if (syncedIdx > lineIndex) {
-          setDoneCorrect((n) => n + lineEval.correctChars);
-          setDoneIncorrect((n) => n + lineEval.incorrectChars);
-          setDoneExtra((n) => n + lineEval.extraChars);
-          setDoneMissed((n) => n + lineEval.missedChars);
-          setLineIndex(syncedIdx);
-          setTyped('');
-        }
-      } else if (mode === 'practice') {
+      if (mode === 'practice') {
         // Pause YouTube video at end of active line until user finishes typing it
         if (sec >= activeLineObj.endSec - 0.15 && !pausedForPracticeRef.current) {
           pausedForPracticeRef.current = true;
@@ -328,7 +314,7 @@ export function SongPlayerPage({
         }
       }
     },
-    [activeLineObj, lineEval, lineIndex, mode, normalizedLines, phase],
+    [activeLineObj, mode, phase],
   );
 
   const advanceOrFinishLine = useCallback(
@@ -925,7 +911,20 @@ export function SongPlayerPage({
         )}
 
         {phase === 'playing' && (
-          <div className="lyrics-stage">
+          <>
+            <div className="typing-top-progress">
+              <div
+                className="typing-top-progress-fill"
+                style={{
+                  width: `${
+                    normalizedLines.length > 0
+                      ? Math.min(100, ((lineIndex + (activeTarget.length ? typed.length / activeTarget.length : 0)) / normalizedLines.length) * 100)
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+            <div className="lyrics-stage">
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--txt3)' }}>
               <span>
                 Line {lineIndex + 1} / {normalizedLines.length}
@@ -963,6 +962,7 @@ export function SongPlayerPage({
               {nextText ? nextText : 'Final line — keep going!'}
             </div>
           </div>
+          </>
         )}
 
         {phase === 'results' && lastRun && (
