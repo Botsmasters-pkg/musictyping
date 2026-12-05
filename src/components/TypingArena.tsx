@@ -194,6 +194,12 @@ export function TypingArena({
     return unsub;
   }, []);
 
+  // Keep focus synced and auto-capture first printable keypress anywhere on the arena
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+    setIsFocused(document.activeElement === inputRef.current);
+  }, [song.id]);
+
   // Start/stop beat when musicEnabled toggles mid-run
   useEffect(() => {
     if (!started || finishedRef.current) return;
@@ -410,6 +416,42 @@ export function TypingArena({
     // Backspace / deletion
     setTyped(nextVal);
   };
+
+  const typedRef = useRef(typed);
+  typedRef.current = typed;
+  const handleInputChangeRef = useRef(handleInputChange);
+  handleInputChangeRef.current = handleInputChange;
+  const resetRunRef = useRef(resetRun);
+  resetRunRef.current = resetRun;
+
+  useEffect(() => {
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (finishedRef.current) return;
+      if (document.activeElement === inputRef.current) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        resetRunRef.current();
+        return;
+      }
+
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        inputRef.current?.focus({ preventScroll: true });
+        setIsFocused(true);
+        handleInputChangeRef.current(typedRef.current + e.key);
+      }
+    };
+
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {

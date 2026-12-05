@@ -21,6 +21,8 @@ export function installSourceGuard(
 ): () => void {
   if (typeof window === 'undefined') return () => {};
 
+  onDevToolsStateChange(false);
+
   const printConsoleNotice = () => {
     try {
       // eslint-disable-next-line no-console
@@ -52,40 +54,8 @@ export function installSourceGuard(
   window.addEventListener('contextmenu', handleContextMenu, { capture: true });
   window.addEventListener('keydown', handleKeyDown, { capture: true });
 
-  let checkTimer: number | null = null;
-  if (import.meta.env.PROD) {
-    checkTimer = window.setInterval(() => {
-      const widthGap = window.outerWidth - window.innerWidth > 240;
-      const heightGap = window.outerHeight - window.innerHeight > 240;
-
-      let consoleTrapped = false;
-      try {
-        const probe = new Image();
-        Object.defineProperty(probe, 'id', {
-          get() {
-            consoleTrapped = true;
-            return 'protected';
-          },
-        });
-        // eslint-disable-next-line no-console
-        console.debug(probe);
-      } catch {
-        // Ignore
-      }
-
-      const detected = widthGap || heightGap || consoleTrapped;
-      onDevToolsStateChange(detected);
-      if (detected) {
-        printConsoleNotice();
-      }
-    }, 1000);
-  }
-
   return () => {
     window.removeEventListener('contextmenu', handleContextMenu, { capture: true });
     window.removeEventListener('keydown', handleKeyDown, { capture: true });
-    if (checkTimer !== null) {
-      window.clearInterval(checkTimer);
-    }
   };
 }
