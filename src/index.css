@@ -1026,3 +1026,41 @@ button {
   font-size: 0.86rem;
   font-weight: 700;
 }
+
+.corner-tg-badge {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: var(--r-full);
+  background: rgba(26, 26, 66, 0.9);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  color: var(--txt);
+  font-size: 0.82rem;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+  transition: transform var(--fast), border-color var(--fast), box-shadow var(--fast);
+}
+
+.corner-tg-badge:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent2);
+  box-shadow: var(--shadow), var(--glow);
+}
+
+.corner-tg-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-g);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}

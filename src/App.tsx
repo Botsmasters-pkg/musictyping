@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Lock, Send } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BrowseViews } from './components/BrowseViews';
 import { CustomStudio } from './components/CustomStudio';
@@ -204,6 +204,19 @@ export function App() {
         onRandomSong={handleRandomSong}
         onStartMarathon={handleStartMarathon}
       />
+
+      <a
+        href="https://t.me/TOXIC_ADMINN"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="corner-tg-badge"
+        aria-label="Contact on Telegram @TOXIC_ADMINN"
+      >
+        <span className="corner-tg-icon">
+          <Send size={12} />
+        </span>
+        <span>@TOXIC_ADMINN</span>
+      </a>
 
       {guardNotice && (
         <div className="guard-toast" role="status" aria-live="polite">
