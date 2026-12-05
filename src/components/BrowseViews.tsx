@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { RunResult, Song } from '../types';
-import { formatTime } from '../utils/typingEngine';
+import { searchLrclibTracks, type LrcSearchRecord } from '../utils/lrclib';
+import { toHinglish } from '../utils/transliterate';
+import { formatTime, parseLyricsInput } from '../utils/typingEngine';
 import type { PageRoute } from './Header';
 import { getArtistSummaries } from './HomeView';
 import { SongCard } from './SongCard';
@@ -21,7 +23,7 @@ interface BrowseViewsProps {
 }
 
 const LETTERS = ['All', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
-const DECADES: Array<Song['decade']> = ['2020s', '2010s', '2000s', '1990s', '1980s'];
+const DECADES: Array<Song['decade']> = ['2020s', '2010s', '2000s', '1990s', '1980s', '1970s'];
 
 export function BrowseViews({
   route,
@@ -39,8 +41,67 @@ export function BrowseViews({
 }: BrowseViewsProps) {
   const [letter, setLetter] = useState('All');
   const [decade, setDecade] = useState<Song['decade']>('2010s');
+  const [onlineMatches, setOnlineMatches] = useState<LrcSearchRecord[]>([]);
+  const [searchingOnline, setSearchingOnline] = useState(false);
 
   const artists = useMemo(() => getArtistSummaries(songs), [songs]);
+
+  useEffect(() => {
+    if (route !== 'search' || !searchQuery.trim()) {
+      setOnlineMatches([]);
+      return;
+    }
+    let active = true;
+    setSearchingOnline(true);
+    void searchLrclibTracks(searchQuery)
+      .then((list) => {
+        if (!active) return;
+        setOnlineMatches(list.filter((r) => r.syncedLyrics || r.plainLyrics));
+      })
+      .catch(() => {
+        if (active) setOnlineMatches([]);
+      })
+      .finally(() => {
+        if (active) setSearchingOnline(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [route, searchQuery]);
+
+  const handlePlayOnlineMatch = (rec: LrcSearchRecord) => {
+    const raw = rec.syncedLyrics || rec.plainLyrics || '';
+    const converted = raw
+      .split(/\r?\n/)
+      .map((l) => toHinglish(l))
+      .join('\n');
+    const lines = parseLyricsInput(converted, 110);
+    if (lines.length === 0) return;
+
+    const durSec = Math.max(30, Math.round(rec.duration || lines[lines.length - 1].endSec));
+    const mins = Math.floor(durSec / 60);
+    const secs = durSec % 60;
+
+    onSelectSong({
+      id: `lrclib-${rec.id}`,
+      title: rec.trackName,
+      artist: rec.artistName,
+      genre: 'Pop',
+      difficulty: 'Medium',
+      bpm: 110,
+      viewsLabel: 'Online',
+      durationSec: durSec,
+      durationLabel: `${mins}:${secs.toString().padStart(2, '0')}`,
+      released: '2026',
+      decade: '2020s',
+      section: 'new',
+      accent: '#7c5cfc',
+      accentSecondary: '#2dd4bf',
+      tags: ['lrclib', 'hinglish'],
+      isCustom: true,
+      lines,
+    });
+  };
 
   if (route === 'popular') {
     return (
@@ -193,25 +254,53 @@ export function BrowseViews({
         <div className="section-head">
           <h2>🔍 Search Results for “{searchQuery}”</h2>
           <button type="button" className="section-link" onClick={() => onNavigate('custom')}>
-            + Import any song via YouTube &amp; LRCLIB
+            + Add Custom YouTube Song
           </button>
         </div>
-        {matched.length === 0 ? (
-          <div className="panel-box" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <p>No local track matched “{searchQuery}”.</p>
-            <div>
-              <button type="button" className="btn-accent" onClick={() => onNavigate('custom')}>
-                Search LRCLIB &amp; Add YouTube Song
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="grid">
+
+        {matched.length > 0 && (
+          <div className="grid" style={{ marginBottom: '28px' }}>
             {matched.map((s) => (
               <SongCard key={s.id} song={s} onSelect={onSelectSong} />
             ))}
           </div>
         )}
+
+        <div className="panel-box">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '10px', flexWrap: 'wrap' }}>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>
+              🌐 Online Synced Lyrics Matches (LRCLIB)
+            </h3>
+            <span style={{ fontSize: '0.8rem', color: 'var(--txt3)' }}>
+              {searchingOnline ? 'Searching millions of tracks...' : `${onlineMatches.length} songs found`}
+            </span>
+          </div>
+
+          {!searchingOnline && onlineMatches.length === 0 ? (
+            <p style={{ color: 'var(--txt2)', fontSize: '0.9rem' }}>
+              No online lyrics matched “{searchQuery}”. Try another song or use Add Song.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {onlineMatches.map((rec) => (
+                <button
+                  key={rec.id}
+                  type="button"
+                  className="btn-outline"
+                  style={{ justifyContent: 'space-between', borderRadius: '12px', textAlign: 'left' }}
+                  onClick={() => handlePlayOnlineMatch(rec)}
+                >
+                  <span>
+                    <strong>{rec.trackName}</strong> — {rec.artistName}
+                  </span>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--teal)', fontWeight: 700 }}>
+                    ▶ Play {rec.syncedLyrics ? '(Synced)' : '(Lyrics)'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
     );
   }

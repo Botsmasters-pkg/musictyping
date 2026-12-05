@@ -39,7 +39,7 @@ export interface Song {
   durationSec: number;
   durationLabel: string;
   released: string;
-  decade: '2020s' | '2010s' | '2000s' | '1990s' | '1980s';
+  decade: '2020s' | '2010s' | '2000s' | '1990s' | '1980s' | '1970s';
   section: SongSection;
   accent: string;
   accentSecondary: string;

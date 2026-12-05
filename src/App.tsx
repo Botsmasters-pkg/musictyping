@@ -33,13 +33,17 @@ export function App() {
 
   const [route, setRoute] = useState<PageRoute>('home');
   const [activeSongId, setActiveSongId] = useState<string>(BUILTIN_SONGS[0].id);
+  const [onlineSongs, setOnlineSongs] = useState<Song[]>([]);
   const [selectedArtist, setSelectedArtist] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [marathonMode, setMarathonMode] = useState<boolean>(false);
   const [guardNotice, setGuardNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
-  const allSongs = useMemo(() => [...customSongs, ...BUILTIN_SONGS], [customSongs]);
+  const allSongs = useMemo(
+    () => [...customSongs, ...onlineSongs, ...BUILTIN_SONGS],
+    [customSongs, onlineSongs],
+  );
 
   const activeSong = useMemo(
     () => allSongs.find((s) => s.id === activeSongId) ?? BUILTIN_SONGS[0],
@@ -72,11 +76,33 @@ export function App() {
   }, []);
 
   const openSong = (song: Song, isMarathon = false) => {
+    if (!allSongs.some((s) => s.id === song.id)) {
+      setOnlineSongs((prev) => [song, ...prev.filter((s) => s.id !== song.id)]);
+    }
     setActiveSongId(song.id);
     setMarathonMode(isMarathon);
     setViewedIds(recordViewedSong(song.id));
     setRoute('song');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAttachVideo = (songId: string, youtubeId: string) => {
+    const patch = (list: Song[]) =>
+      list.map((s) =>
+        s.id === songId
+          ? {
+              ...s,
+              youtubeId,
+              coverUrl: `https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg`,
+            }
+          : s,
+      );
+    setOnlineSongs(patch);
+    setCustomSongs((prev) => {
+      const updated = patch(prev);
+      saveCustomSongs(updated);
+      return updated;
+    });
   };
 
   const handleNavigate = (nextRoute: PageRoute) => {
@@ -167,6 +193,7 @@ export function App() {
             keySound={prefs.keySound}
             marathonMode={marathonMode}
             onToggleFavorite={handleToggleFavorite}
+            onAttachYouTubeVideo={handleAttachVideo}
             onSelectSong={(s) => openSong(s, false)}
             onSelectArtist={handleSelectArtist}
             onNavigate={handleNavigate}

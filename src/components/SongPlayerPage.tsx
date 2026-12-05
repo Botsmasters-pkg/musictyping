@@ -14,6 +14,7 @@ import {
   normalizeLyricText,
   parseLyricsInput,
 } from '../utils/typingEngine';
+import { extractYouTubeId } from '../utils/youtube';
 import type { PageRoute } from './Header';
 import { SongCard } from './SongCard';
 import { YouTubePlayer, type YouTubePlayerHandle } from './YouTubePlayer';
@@ -27,6 +28,7 @@ interface SongPlayerPageProps {
   keySound: KeySound;
   marathonMode: boolean;
   onToggleFavorite: (songId: string) => void;
+  onAttachYouTubeVideo: (songId: string, youtubeId: string) => void;
   onSelectSong: (song: Song) => void;
   onSelectArtist: (artist: string) => void;
   onNavigate: (route: PageRoute) => void;
@@ -45,6 +47,7 @@ export function SongPlayerPage({
   keySound,
   marathonMode,
   onToggleFavorite,
+  onAttachYouTubeVideo,
   onSelectSong,
   onSelectArtist,
   onNavigate,
@@ -58,6 +61,7 @@ export function SongPlayerPage({
   const [lyricsSourceLabel, setLyricsSourceLabel] = useState<string>('');
   const [showCustomLyricsEditor, setShowCustomLyricsEditor] = useState(false);
   const [customLyricsDraft, setCustomLyricsDraft] = useState('');
+  const [attachYtInput, setAttachYtInput] = useState('');
 
   const [playbackRate, setPlaybackRate] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -669,6 +673,52 @@ export function SongPlayerPage({
             style={{ width: '100%' }}
             onTimeUpdate={(e) => handleVideoTimeUpdate(e.currentTarget.currentTime)}
           />
+        </section>
+      )}
+
+      {!song.audioUrl && !song.youtubeId && (
+        <section className="panel-box" style={{ marginBottom: '18px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <strong style={{ display: 'block', marginBottom: '4px' }}>
+                🎬 Attach YouTube Music Video (Optional)
+              </strong>
+              <span style={{ fontSize: '0.84rem', color: 'var(--txt2)' }}>
+                Find on YouTube and paste the link below to play video + audio in sync with these lyrics, or press Start Typing for studio beat mode.
+              </span>
+            </div>
+            <a
+              href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.title} ${song.artist} official video`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-outline"
+            >
+              🔍 Search on YouTube
+            </a>
+          </div>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '12px', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              className="field-input"
+              style={{ flex: 1, minWidth: '220px' }}
+              placeholder="Paste YouTube URL or Video ID..."
+              value={attachYtInput}
+              onChange={(e) => setAttachYtInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn-accent"
+              onClick={() => {
+                const ytId = extractYouTubeId(attachYtInput);
+                if (ytId) {
+                  onAttachYouTubeVideo(song.id, ytId);
+                  setAttachYtInput('');
+                }
+              }}
+            >
+              Attach Video
+            </button>
+          </div>
         </section>
       )}
 

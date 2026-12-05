@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import type { Song } from '../types';
+import { useMemo, useState } from 'react';
+import type { Genre, Song } from '../types';
 import type { PageRoute } from './Header';
 import { SongCard } from './SongCard';
 
@@ -9,6 +9,16 @@ interface HomeViewProps {
   onSelectArtist: (artistName: string) => void;
   onNavigate: (route: PageRoute) => void;
 }
+
+const HOME_GENRES: Array<'All' | Genre> = [
+  'All',
+  'Bollywood',
+  'Pop',
+  'Hip-Hop',
+  'Rock',
+  'Electronic',
+  'Classic',
+];
 
 export function getArtistSummaries(songs: Song[]) {
   const map = new Map<string, { name: string; count: number; initials: string }>();
@@ -29,9 +39,25 @@ export function getArtistSummaries(songs: Song[]) {
 }
 
 export function HomeView({ songs, onSelectSong, onSelectArtist, onNavigate }: HomeViewProps) {
-  const trending = useMemo(() => songs.filter((s) => s.section === 'trending'), [songs]);
-  const popular = useMemo(() => songs.filter((s) => s.section === 'popular'), [songs]);
-  const newReleases = useMemo(() => songs.filter((s) => s.section === 'new'), [songs]);
+  const [genreFilter, setGenreFilter] = useState<'All' | Genre>('All');
+
+  const filteredSongs = useMemo(
+    () => (genreFilter === 'All' ? songs : songs.filter((s) => s.genre === genreFilter)),
+    [songs, genreFilter],
+  );
+
+  const trending = useMemo(
+    () => filteredSongs.filter((s) => s.section === 'trending'),
+    [filteredSongs],
+  );
+  const popular = useMemo(
+    () => filteredSongs.filter((s) => s.section === 'popular'),
+    [filteredSongs],
+  );
+  const newReleases = useMemo(
+    () => filteredSongs.filter((s) => s.section === 'new'),
+    [filteredSongs],
+  );
   const artists = useMemo(() => getArtistSummaries(songs), [songs]);
 
   return (
@@ -61,7 +87,36 @@ export function HomeView({ songs, onSelectSong, onSelectArtist, onNavigate }: Ho
             <div className="stat-lbl">Forever</div>
           </div>
         </div>
+        <div className="pill-row" style={{ justifyContent: 'center', marginTop: '24px' }}>
+          {HOME_GENRES.map((g) => (
+            <button
+              key={g}
+              type="button"
+              className={`pill-btn ${genreFilter === g ? 'active' : ''}`}
+              onClick={() => setGenreFilter(g)}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
       </section>
+
+      {genreFilter !== 'All' ? (
+        <section className="section">
+          <div className="section-head">
+            <h2>🎵 {genreFilter} Songs ({filteredSongs.length})</h2>
+            <button type="button" className="section-link" onClick={() => setGenreFilter('All')}>
+              Show All Genres →
+            </button>
+          </div>
+          <div className="grid">
+            {filteredSongs.map((song) => (
+              <SongCard key={song.id} song={song} onSelect={onSelectSong} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <>
 
       {/* Trending Now */}
       <section className="section">
@@ -107,6 +162,8 @@ export function HomeView({ songs, onSelectSong, onSelectArtist, onNavigate }: Ho
           ))}
         </div>
       </section>
+        </>
+      )}
 
       {/* Top Artists */}
       <section className="section">
