@@ -1,35 +1,48 @@
-import { Music, Play, Sparkles, Upload } from 'lucide-react';
+import { Music, Play, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import type { Difficulty, Genre, Song } from '../types';
+import { searchLrclibTracks, type LrcSearchRecord } from '../utils/lrclib';
 import { parseLyricsInput } from '../utils/typingEngine';
+import { extractYouTubeId, getYouTubeThumbnail } from '../utils/youtube';
 
 interface CustomStudioProps {
   onCreateAndPlay: (song: Song) => void;
 }
 
-const SAMPLE_LRC = `[00:00.00]Turn the studio lights down low tonight,
-[00:04.20]Fingers moving steady on the keys so bright.
-[00:08.50]Every rhythm carries us across the sound,
-[00:12.80]Custom lyrics playing when the beat comes round!`;
-
-const ACCENT_PRESETS = [
-  { label: 'Violet / Cyan', a: '#8b5cf6', b: '#06b6d4' },
-  { label: 'Pink / Orange', a: '#ec4899', b: '#f97316' },
-  { label: 'Emerald / Lime', a: '#10b981', b: '#84cc16' },
-  { label: 'Crimson / Gold', a: '#f43f5e', b: '#eab308' },
-];
-
 export function CustomStudio({ onCreateAndPlay }: CustomStudioProps) {
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
-  const [genre, setGenre] = useState<Genre>('Custom');
+  const [youtubeInput, setYoutubeInput] = useState('');
+  const [genre, setGenre] = useState<Genre>('Pop');
   const [difficulty, setDifficulty] = useState<Difficulty>('Medium');
   const [bpm, setBpm] = useState(110);
-  const [accentIdx, setAccentIdx] = useState(0);
   const [lyricsText, setLyricsText] = useState('');
   const [audioUrl, setAudioUrl] = useState<string | undefined>(undefined);
-  const [audioFileName, setAudioFileName] = useState<string>('');
+  const [audioFileName, setAudioFileName] = useState('');
   const [error, setError] = useState('');
+
+  const [lrcQuery, setLrcQuery] = useState('');
+  const [lrcResults, setLrcResults] = useState<LrcSearchRecord[]>([]);
+  const [searchingLrc, setSearchingLrc] = useState(false);
+
+  const handleSearchLrc = async () => {
+    if (!lrcQuery.trim()) return;
+    setSearchingLrc(true);
+    try {
+      const list = await searchLrclibTracks(lrcQuery);
+      setLrcResults(list);
+    } finally {
+      setSearchingLrc(false);
+    }
+  };
+
+  const handlePickLrc = (rec: LrcSearchRecord) => {
+    setTitle(rec.trackName);
+    setArtist(rec.artistName);
+    const lrc = rec.syncedLyrics || rec.plainLyrics || '';
+    setLyricsText(lrc);
+    setLrcResults([]);
+  };
 
   const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -37,16 +50,14 @@ export function CustomStudio({ onCreateAndPlay }: CustomStudioProps) {
     if (audioUrl && audioUrl.startsWith('blob:')) {
       URL.revokeObjectURL(audioUrl);
     }
-    const url = URL.createObjectURL(file);
-    setAudioUrl(url);
+    setAudioUrl(URL.createObjectURL(file));
     setAudioFileName(file.name);
   };
 
   const handleLrcFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    setLyricsText(text);
+    setLyricsText(await file.text());
     if (!title.trim()) {
       setTitle(file.name.replace(/\.(lrc|txt)$/i, ''));
     }
@@ -56,24 +67,34 @@ export function CustomStudio({ onCreateAndPlay }: CustomStudioProps) {
     e.preventDefault();
     const lines = parseLyricsInput(lyricsText, bpm);
     if (lines.length === 0) {
-      setError('Please enter at least one lyric line (plain text or .lrc format).');
+      setError('Please enter lyrics or pick a synced result from LRCLIB above.');
       return;
     }
 
-    const palette = ACCENT_PRESETS[accentIdx] ?? ACCENT_PRESETS[0];
+    const ytId = extractYouTubeId(youtubeInput);
     const lastLine = lines[lines.length - 1];
+    const durationSec = Math.max(30, Math.ceil(lastLine.endSec));
+    const mins = Math.floor(durationSec / 60);
+    const secs = durationSec % 60;
+
     const newSong: Song = {
       id: `custom-${Date.now()}`,
-      title: title.trim() || 'Untitled Custom Track',
-      artist: artist.trim() || 'Custom Studio',
+      title: title.trim() || 'Custom Track',
+      artist: artist.trim() || 'Custom Artist',
       genre,
       difficulty,
       bpm: Math.max(60, Math.min(200, Number(bpm) || 110)),
-      keySignature: 'Am',
-      accent: palette.a,
-      accentSecondary: palette.b,
-      durationSec: Math.ceil(lastLine.endSec),
-      tags: ['custom', audioFileName ? 'local-audio' : 'synth-beat'],
+      youtubeId: ytId ?? undefined,
+      coverUrl: ytId ? getYouTubeThumbnail(ytId) : undefined,
+      viewsLabel: 'Custom',
+      durationSec,
+      durationLabel: `${mins}:${secs.toString().padStart(2, '0')}`,
+      released: '2026',
+      decade: '2020s',
+      section: 'new',
+      accent: '#7c5cfc',
+      accentSecondary: '#2dd4bf',
+      tags: ['custom', ytId ? 'youtube' : 'audio'],
       isCustom: true,
       audioUrl,
       lines,
@@ -83,91 +104,119 @@ export function CustomStudio({ onCreateAndPlay }: CustomStudioProps) {
     onCreateAndPlay(newSong);
   };
 
-  const previewLines = parseLyricsInput(lyricsText, bpm);
+  const detectedLines = parseLyricsInput(lyricsText, bpm);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      <section className="glass-panel hero-banner">
-        <div>
-          <div className="hero-kicker">
-            <Sparkles size={14} />
-            Custom Lyrics Studio
-          </div>
-          <h1 className="hero-title">Import Any Song, Lyrics, or .LRC File</h1>
-          <p className="hero-desc">
-            Paste plain lyrics line-by-line or synced <code>[mm:ss.xx]</code> LRC timestamps. You
-            can even attach a local <code>.mp3</code> / <code>.wav</code> file from your device!
-          </p>
+    <section className="section">
+      <div className="panel-box" style={{ marginBottom: '20px' }}>
+        <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '6px' }}>
+          🎬 Add Any Song (YouTube + Synced Lyrics)
+        </h1>
+        <p style={{ color: 'var(--txt2)', fontSize: '0.92rem', marginBottom: '16px' }}>
+          Search real timestamped lyrics from LRCLIB, paste any YouTube music video link, or attach a
+          local MP3/WAV file.
+        </p>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            className="field-input"
+            style={{ flex: 1, minWidth: '220px' }}
+            placeholder="Search any song lyrics on LRCLIB (e.g. Arijit Singh Chaleya)..."
+            value={lrcQuery}
+            onChange={(e) => setLrcQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleSearchLrc();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn-accent"
+            disabled={searchingLrc}
+            onClick={() => void handleSearchLrc()}
+          >
+            <Search size={15} />
+            {searchingLrc ? 'Searching...' : 'Find Synced Lyrics'}
+          </button>
         </div>
 
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => {
-            setTitle('Midnight Studio Session');
-            setArtist('My Playlist');
-            setLyricsText(SAMPLE_LRC);
-            setError('');
-          }}
-        >
-          Load Sample .LRC
-        </button>
-      </section>
+        {lrcResults.length > 0 && (
+          <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {lrcResults.map((rec) => (
+              <button
+                key={rec.id}
+                type="button"
+                className="btn-outline"
+                style={{ justifyContent: 'space-between', borderRadius: '12px', textAlign: 'left' }}
+                onClick={() => handlePickLrc(rec)}
+              >
+                <span>
+                  <strong>{rec.trackName}</strong> — {rec.artistName}
+                </span>
+                <span style={{ fontSize: '0.78rem', color: rec.syncedLyrics ? 'var(--teal)' : 'var(--txt3)' }}>
+                  {rec.syncedLyrics ? 'Synced LRC ✓' : 'Plain Lyrics'}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       <form
-        className="glass-panel"
-        style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}
+        className="panel-box"
+        style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
         onSubmit={handleSubmit}
       >
         <div className="form-grid">
           <div className="field-group">
-            <label className="field-label" htmlFor="custom-title">
+            <label className="field-label" htmlFor="c-title">
               Song Title
             </label>
             <input
-              id="custom-title"
+              id="c-title"
               className="field-input"
-              placeholder="e.g. Blinding Synth"
+              placeholder="e.g. Shape of You"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
 
           <div className="field-group">
-            <label className="field-label" htmlFor="custom-artist">
+            <label className="field-label" htmlFor="c-artist">
               Artist Name
             </label>
             <input
-              id="custom-artist"
+              id="c-artist"
               className="field-input"
-              placeholder="e.g. Weekend Vibes"
+              placeholder="e.g. Ed Sheeran"
               value={artist}
               onChange={(e) => setArtist(e.target.value)}
             />
           </div>
 
           <div className="field-group">
-            <label className="field-label" htmlFor="custom-bpm">
-              Tempo (BPM)
+            <label className="field-label" htmlFor="c-yt">
+              YouTube Video URL or ID (for Video + Audio)
             </label>
             <input
-              id="custom-bpm"
-              type="number"
-              min={60}
-              max={200}
+              id="c-yt"
               className="field-input"
-              value={bpm}
-              onChange={(e) => setBpm(Number(e.target.value))}
+              placeholder="https://www.youtube.com/watch?v=JGwWNGJdvx8"
+              value={youtubeInput}
+              onChange={(e) => setYoutubeInput(e.target.value)}
             />
           </div>
 
           <div className="field-group">
-            <label className="field-label" htmlFor="custom-diff">
-              Difficulty &amp; Genre
+            <label className="field-label" htmlFor="c-diff">
+              Difficulty / Genre / BPM
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <select
-                id="custom-diff"
+                id="c-diff"
                 className="field-select"
                 style={{ flex: 1 }}
                 value={difficulty}
@@ -176,7 +225,7 @@ export function CustomStudio({ onCreateAndPlay }: CustomStudioProps) {
                 <option value="Easy">Easy</option>
                 <option value="Medium">Medium</option>
                 <option value="Hard">Hard</option>
-                <option value="Expert">Expert</option>
+                <option value="Extreme">Extreme</option>
               </select>
               <select
                 aria-label="Genre"
@@ -185,90 +234,72 @@ export function CustomStudio({ onCreateAndPlay }: CustomStudioProps) {
                 value={genre}
                 onChange={(e) => setGenre(e.target.value as Genre)}
               >
-                <option value="Custom">Custom</option>
                 <option value="Pop">Pop</option>
-                <option value="Hip-Hop">Hip-Hop</option>
-                <option value="Synthwave">Synthwave</option>
-                <option value="Lo-Fi">Lo-Fi</option>
                 <option value="Bollywood">Bollywood</option>
+                <option value="Hip-Hop">Hip-Hop</option>
                 <option value="Rock">Rock</option>
+                <option value="Electronic">Electronic</option>
+                <option value="Custom">Custom</option>
               </select>
+              <input
+                aria-label="BPM"
+                type="number"
+                min={60}
+                max={200}
+                className="field-input"
+                style={{ width: '80px' }}
+                value={bpm}
+                onChange={(e) => setBpm(Number(e.target.value))}
+              />
             </div>
           </div>
         </div>
 
-        <div className="form-grid">
-          <div className="field-group">
-            <span className="field-label">Cover Color Theme</span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {ACCENT_PRESETS.map((p, idx) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  className={`filter-pill ${accentIdx === idx ? 'active' : ''}`}
-                  onClick={() => setAccentIdx(idx)}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="field-group">
-            <span className="field-label">Optional Local Audio / Lyrics Import</span>
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              <label className="btn-secondary" style={{ cursor: 'pointer' }}>
-                <Music size={15} />
-                {audioFileName ? audioFileName : 'Attach Audio (.mp3/.wav)'}
-                <input
-                  type="file"
-                  accept="audio/*"
-                  style={{ display: 'none' }}
-                  onChange={handleAudioUpload}
-                />
-              </label>
-
-              <label className="btn-secondary" style={{ cursor: 'pointer' }}>
-                <Upload size={15} />
-                Import .LRC / .TXT
-                <input
-                  type="file"
-                  accept=".lrc,.txt,text/plain"
-                  style={{ display: 'none' }}
-                  onChange={handleLrcFileUpload}
-                />
-              </label>
-            </div>
-          </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <label className="btn-outline" style={{ cursor: 'pointer' }}>
+            <Music size={15} />
+            {audioFileName ? audioFileName : 'Or Attach Local MP3 / WAV'}
+            <input type="file" accept="audio/*" style={{ display: 'none' }} onChange={handleAudioUpload} />
+          </label>
+          <label className="btn-outline" style={{ cursor: 'pointer' }}>
+            <Upload size={15} />
+            Import .LRC / .TXT
+            <input
+              type="file"
+              accept=".lrc,.txt,text/plain"
+              style={{ display: 'none' }}
+              onChange={handleLrcFileUpload}
+            />
+          </label>
         </div>
 
         <div className="field-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <label className="field-label" htmlFor="custom-lyrics">
-              Lyrics (one line per verse, or [mm:ss.xx] LRC format)
+            <label className="field-label" htmlFor="c-lyrics">
+              Lyrics ([mm:ss.xx] LRC or plain lines)
             </label>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Detected: <strong>{previewLines.length}</strong> playable lines
+            <span style={{ fontSize: '0.78rem', color: 'var(--txt3)' }}>
+              {detectedLines.length} lines ready
             </span>
           </div>
           <textarea
-            id="custom-lyrics"
+            id="c-lyrics"
             className="field-textarea"
-            placeholder="Paste song lyrics here..."
+            placeholder="Paste lyrics or search LRCLIB above..."
             value={lyricsText}
             onChange={(e) => setLyricsText(e.target.value)}
           />
         </div>
 
-        {error && <p style={{ margin: 0, color: 'var(--error)', fontWeight: 600 }}>{error}</p>}
+        {error && <p style={{ color: 'var(--coral)', fontWeight: 600 }}>{error}</p>}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" className="btn-primary">
-            <Play size={16} />
-            Save &amp; Play Track
+          <button type="submit" className="btn-accent">
+            <Play size={16} fill="currentColor" />
+            Save &amp; Play Song
           </button>
         </div>
       </form>
-    </div>
+    </section>
   );
 }

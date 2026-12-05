@@ -1,40 +1,54 @@
 import { Lock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BrowseViews } from './components/BrowseViews';
 import { CustomStudio } from './components/CustomStudio';
-import { Header, type AppTab } from './components/Header';
-import { ResultsView } from './components/ResultsView';
-import { SongBrowser } from './components/SongBrowser';
-import { StatsView } from './components/StatsView';
-import { TypingArena } from './components/TypingArena';
+import { Footer } from './components/Footer';
+import { Header, type PageRoute } from './components/Header';
+import { HomeView } from './components/HomeView';
+import { SongPlayerPage } from './components/SongPlayerPage';
 import { BUILTIN_SONGS } from './data/songs';
-import type { KeySound, RunResult, Song, TypingOptions, UserPreferences } from './types';
-import { audioEngine } from './utils/audioEngine';
-import { installSourceGuard, SOURCE_NOTICE } from './utils/sourceGuard';
+import type { RunResult, Song, UserPreferences } from './types';
+import { installSourceGuard } from './utils/sourceGuard';
 import {
   clearResults,
   getBestResultForSong,
   loadCustomSongs,
+  loadFavorites,
   loadPreferences,
   loadResults,
+  loadViewedSongs,
+  recordViewedSong,
   saveCustomSongs,
   savePreferences,
   saveResult,
+  toggleFavoriteSong,
 } from './utils/storage';
 
-const KEY_SOUND_ORDER: KeySound[] = ['thock', 'mechanical', 'typewriter', 'synth', 'off'];
-
 export function App() {
-  const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
+  const [prefs] = useState<UserPreferences>(() => loadPreferences());
   const [customSongs, setCustomSongs] = useState<Song[]>(() => loadCustomSongs());
   const [results, setResults] = useState<RunResult[]>(() => loadResults());
-  const [activeTab, setActiveTab] = useState<AppTab>('play');
-  const [selectedSongId, setSelectedSongId] = useState<string>(BUILTIN_SONGS[0].id);
-  const [lastResult, setLastResult] = useState<RunResult | null>(null);
-  const [isNewBest, setIsNewBest] = useState(false);
-  const [runKey, setRunKey] = useState(0);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavorites());
+  const [viewedIds, setViewedIds] = useState<string[]>(() => loadViewedSongs());
+
+  const [route, setRoute] = useState<PageRoute>('home');
+  const [activeSongId, setActiveSongId] = useState<string>(BUILTIN_SONGS[0].id);
+  const [selectedArtist, setSelectedArtist] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [marathonMode, setMarathonMode] = useState<boolean>(false);
   const [guardNotice, setGuardNotice] = useState<string | null>(null);
-  const [devToolsOpen, setDevToolsOpen] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
+
+  const allSongs = useMemo(() => [...customSongs, ...BUILTIN_SONGS], [customSongs]);
+
+  const activeSong = useMemo(
+    () => allSongs.find((s) => s.id === activeSongId) ?? BUILTIN_SONGS[0],
+    [allSongs, activeSongId],
+  );
+
+  useEffect(() => {
+    savePreferences(prefs);
+  }, [prefs]);
 
   useEffect(() => {
     const cleanup = installSourceGuard(
@@ -47,10 +61,7 @@ export function App() {
           setGuardNotice(null);
         }, 3200);
       },
-      (open) => {
-        setDevToolsOpen(open);
-        if (open) audioEngine.stopBeat();
-      },
+      () => {},
     );
     return () => {
       cleanup();
@@ -60,163 +71,125 @@ export function App() {
     };
   }, []);
 
-  const allSongs = useMemo(() => [...customSongs, ...BUILTIN_SONGS], [customSongs]);
-
-  const activeSong = useMemo(
-    () => allSongs.find((s) => s.id === selectedSongId) ?? BUILTIN_SONGS[0],
-    [allSongs, selectedSongId],
-  );
-
-  // Sync theme attribute and audio config
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', prefs.theme);
-    audioEngine.setMusicConfig(prefs.musicEnabled, prefs.musicVolume);
-    audioEngine.setSfxVolume(prefs.sfxVolume);
-    savePreferences(prefs);
-  }, [prefs]);
-
-  const updatePrefs = (patch: Partial<UserPreferences>) => {
-    setPrefs((prev) => ({ ...prev, ...patch }));
+  const openSong = (song: Song, isMarathon = false) => {
+    setActiveSongId(song.id);
+    setMarathonMode(isMarathon);
+    setViewedIds(recordViewedSong(song.id));
+    setRoute('song');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const updateOptions = (patch: Partial<TypingOptions>) => {
-    setPrefs((prev) => ({
-      ...prev,
-      options: { ...prev.options, ...patch },
-    }));
+  const handleNavigate = (nextRoute: PageRoute) => {
+    setMarathonMode(false);
+    setRoute(nextRoute);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleCycleKeySound = () => {
-    const idx = KEY_SOUND_ORDER.indexOf(prefs.keySound);
-    const next = KEY_SOUND_ORDER[(idx + 1) % KEY_SOUND_ORDER.length];
-    updatePrefs({ keySound: next });
-    audioEngine.playKeySound(next, false);
+  const handleRandomSong = () => {
+    const pool = allSongs.filter((s) => s.id !== activeSongId);
+    const list = pool.length > 0 ? pool : allSongs;
+    const pick = list[Math.floor(Math.random() * list.length)];
+    if (pick) openSong(pick, false);
   };
 
-  const handleSelectAndPlay = (song: Song) => {
-    setSelectedSongId(song.id);
-    setLastResult(null);
-    setRunKey((k) => k + 1);
-    setActiveTab('play');
+  const handleQuickPlay = () => {
+    const pick = BUILTIN_SONGS[0];
+    if (pick) openSong(pick, false);
+  };
+
+  const handleStartMarathon = () => {
+    const pick = allSongs[0];
+    if (pick) openSong(pick, true);
+  };
+
+  const handleNextSong = () => {
+    const idx = allSongs.findIndex((s) => s.id === activeSong.id);
+    const next = allSongs[(idx + 1) % allSongs.length] ?? BUILTIN_SONGS[0];
+    openSong(next, marathonMode);
+  };
+
+  const handleSelectArtist = (artistName: string) => {
+    setSelectedArtist(artistName);
+    setRoute('artist-detail');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSearchSubmit = (q: string) => {
+    setSearchQuery(q);
+    if (q.trim()) {
+      setRoute('search');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleCreateAndPlay = (song: Song) => {
     const updated = [song, ...customSongs];
     setCustomSongs(updated);
     saveCustomSongs(updated);
-    handleSelectAndPlay(song);
-  };
-
-  const handleDeleteCustomSong = (songId: string) => {
-    const updated = customSongs.filter((s) => s.id !== songId);
-    setCustomSongs(updated);
-    saveCustomSongs(updated);
-    if (selectedSongId === songId) {
-      setSelectedSongId(BUILTIN_SONGS[0].id);
-    }
+    openSong(song, false);
   };
 
   const handleFinishRun = (result: RunResult) => {
-    const previousBest = getBestResultForSong(results, result.songId);
-    const beatBest = !previousBest || result.wpm > previousBest.wpm;
-    const updated = saveResult(result);
-    setResults(updated);
-    setIsNewBest(beatBest);
-    setLastResult(result);
+    setResults(saveResult(result));
   };
 
-  const handleNextSong = () => {
-    const currentIdx = allSongs.findIndex((s) => s.id === activeSong.id);
-    const nextSong = allSongs[(currentIdx + 1) % allSongs.length] ?? BUILTIN_SONGS[0];
-    handleSelectAndPlay(nextSong);
+  const handleToggleFavorite = (songId: string) => {
+    setFavoriteIds(toggleFavoriteSong(songId));
   };
-
-  const handleReplay = () => {
-    setLastResult(null);
-    setRunKey((k) => k + 1);
-  };
-
-  const songBest = useMemo(
-    () => getBestResultForSong(results, activeSong.id),
-    [results, activeSong.id],
-  );
 
   return (
-    <div
-      className="app-shell"
-      style={
-        {
-          '--song-accent': activeSong.accent,
-          '--song-accent-2': activeSong.accentSecondary,
-        } as React.CSSProperties
-      }
-    >
-      <div className="ambient-backdrop" aria-hidden="true">
-        <div className="ambient-orb ambient-orb-1" />
-        <div className="ambient-orb ambient-orb-2" />
-      </div>
-
+    <div id="app">
       <Header
-        activeTab={activeTab}
-        onTabChange={(tab) => {
-          setActiveTab(tab);
-          if (tab !== 'play') audioEngine.stopBeat();
-        }}
-        theme={prefs.theme}
-        onThemeChange={(theme) => updatePrefs({ theme })}
-        musicEnabled={prefs.musicEnabled}
-        onToggleMusic={() => updatePrefs({ musicEnabled: !prefs.musicEnabled })}
-        keySound={prefs.keySound}
-        onCycleKeySound={handleCycleKeySound}
+        route={route}
+        searchQuery={searchQuery}
+        onNavigate={handleNavigate}
+        onRandomSong={handleRandomSong}
+        onSearchSubmit={handleSearchSubmit}
       />
 
-      <main className="main-container">
-        {activeTab === 'play' &&
-          (lastResult ? (
-            <ResultsView
-              result={lastResult}
-              isNewBest={isNewBest}
-              onReplay={handleReplay}
-              onNextSong={handleNextSong}
-              onOpenSongs={() => {
-                setLastResult(null);
-                setActiveTab('songs');
-              }}
-            />
-          ) : (
-            <TypingArena
-              key={`${activeSong.id}-${runKey}`}
-              song={activeSong}
-              options={prefs.options}
-              keySound={prefs.keySound}
-              musicEnabled={prefs.musicEnabled}
-              personalBest={songBest}
-              onUpdateOptions={updateOptions}
-              onOpenSongs={() => {
-                audioEngine.stopBeat();
-                setActiveTab('songs');
-              }}
-              onFinishRun={handleFinishRun}
-            />
-          ))}
-
-        {activeTab === 'songs' && (
-          <SongBrowser
+      <main id="main">
+        {route === 'home' && (
+          <HomeView
             songs={allSongs}
-            selectedSongId={activeSong.id}
-            results={results}
-            onSelectAndPlay={handleSelectAndPlay}
-            onOpenStudio={() => setActiveTab('studio')}
-            onDeleteCustomSong={handleDeleteCustomSong}
+            onSelectSong={(s) => openSong(s, false)}
+            onSelectArtist={handleSelectArtist}
+            onNavigate={handleNavigate}
           />
         )}
 
-        {activeTab === 'studio' && <CustomStudio onCreateAndPlay={handleCreateAndPlay} />}
+        {route === 'song' && (
+          <SongPlayerPage
+            song={activeSong}
+            allSongs={allSongs}
+            isFavorite={favoriteIds.includes(activeSong.id)}
+            personalBest={getBestResultForSong(results, activeSong.id)}
+            options={prefs.options}
+            keySound={prefs.keySound}
+            marathonMode={marathonMode}
+            onToggleFavorite={handleToggleFavorite}
+            onSelectSong={(s) => openSong(s, false)}
+            onSelectArtist={handleSelectArtist}
+            onNavigate={handleNavigate}
+            onNextSong={handleNextSong}
+            onFinishRun={handleFinishRun}
+          />
+        )}
 
-        {activeTab === 'stats' && (
-          <StatsView
+        {route === 'custom' && <CustomStudio onCreateAndPlay={handleCreateAndPlay} />}
+
+        {route !== 'home' && route !== 'song' && route !== 'custom' && (
+          <BrowseViews
+            route={route}
+            songs={allSongs}
+            searchQuery={searchQuery}
+            selectedArtist={selectedArtist}
+            favoriteIds={favoriteIds}
+            viewedIds={viewedIds}
             results={results}
-            customSongsCount={customSongs.length}
+            onSelectSong={(s) => openSong(s, false)}
+            onSelectArtist={handleSelectArtist}
+            onNavigate={handleNavigate}
+            onRandomSong={handleRandomSong}
             onClearHistory={() => {
               clearResults();
               setResults([]);
@@ -225,32 +198,17 @@ export function App() {
         )}
       </main>
 
-      <footer className="site-footer">
-        LyricsTyping Studio · Synthesized Web Audio Beats &amp; Local Persistence · Press{' '}
-        <span className="kbd-hint">Esc</span> anytime to restart a track
-      </footer>
+      <Footer
+        onNavigate={handleNavigate}
+        onQuickPlay={handleQuickPlay}
+        onRandomSong={handleRandomSong}
+        onStartMarathon={handleStartMarathon}
+      />
 
-      {guardNotice && !devToolsOpen && (
+      {guardNotice && (
         <div className="guard-toast" role="status" aria-live="polite">
-          <Lock size={16} style={{ color: 'var(--accent-2)' }} />
+          <Lock size={15} style={{ color: 'var(--accent2)' }} />
           <span>{guardNotice}</span>
-        </div>
-      )}
-
-      {devToolsOpen && (
-        <div className="guard-lock-screen" role="alert">
-          <div className="guard-lock-card">
-            <div className="brand-logo" style={{ width: 54, height: 54, borderRadius: 16 }}>
-              <Lock size={26} />
-            </div>
-            <h2 style={{ margin: 0, fontSize: '1.35rem' }}>Source Inspection Protected</h2>
-            <p style={{ margin: 0, color: 'var(--accent-2)', fontWeight: 700, fontSize: '1.02rem' }}>
-              {SOURCE_NOTICE}
-            </p>
-            <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Close Developer Tools to resume playing.
-            </span>
-          </div>
         </div>
       )}
     </div>

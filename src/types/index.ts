@@ -1,18 +1,19 @@
 export type ThemeId = 'midnight' | 'neon' | 'lofi' | 'emerald' | 'sunset';
 
-export type GameMode = 'flow' | 'speed' | 'race';
+export type GameMode = 'flow' | 'sprint' | 'practice';
 
-export type Difficulty = 'Easy' | 'Medium' | 'Hard' | 'Expert';
+export type Difficulty = 'Easy' | 'Medium' | 'Hard' | 'Extreme';
 
 export type Genre =
   | 'Pop'
   | 'Hip-Hop'
-  | 'Synthwave'
-  | 'Lo-Fi'
+  | 'Electronic'
   | 'Rock'
   | 'Bollywood'
-  | 'Acoustic'
+  | 'Classic'
   | 'Custom';
+
+export type SongSection = 'trending' | 'popular' | 'new';
 
 export type KeySound = 'mechanical' | 'thock' | 'typewriter' | 'synth' | 'off';
 
@@ -32,10 +33,16 @@ export interface Song {
   genre: Genre;
   difficulty: Difficulty;
   bpm: number;
-  keySignature: string;
+  youtubeId?: string;
+  coverUrl?: string;
+  viewsLabel: string;
+  durationSec: number;
+  durationLabel: string;
+  released: string;
+  decade: '2020s' | '2010s' | '2000s' | '1990s' | '1980s';
+  section: SongSection;
   accent: string;
   accentSecondary: string;
-  durationSec: number;
   tags: string[];
   isCustom?: boolean;
   audioUrl?: string;
@@ -61,15 +68,6 @@ export interface KeyStat {
   misses: number;
 }
 
-export interface RaceBot {
-  id: string;
-  name: string;
-  label: string;
-  wpm: number;
-  color: string;
-  avatar: string;
-}
-
 export interface RunResult {
   id: string;
   songId: string;
@@ -77,6 +75,7 @@ export interface RunResult {
   artist: string;
   mode: GameMode;
   wpm: number;
+  cpm: number;
   rawWpm: number;
   accuracy: number;
   maxCombo: number;
@@ -90,8 +89,6 @@ export interface RunResult {
   completedAt: string;
   samples: WpmSample[];
   weakKeys: Record<string, KeyStat>;
-  raceWon?: boolean;
-  opponentName?: string;
 }
 
 export interface UserPreferences {

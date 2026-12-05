@@ -8,7 +8,7 @@ class AudioEngine {
   private musicEnabled = true;
   private musicVolume = 0.35;
   private sfxVolume = 0.55;
-  private currentGenre: Genre = 'Synthwave';
+  private currentGenre: Genre = 'Electronic';
   private lastBeatTime = 0;
   private beatListeners = new Set<(pulse: number, step: number) => void>();
 
@@ -91,7 +91,7 @@ class AudioEngine {
     const kickSteps =
       this.currentGenre === 'Hip-Hop'
         ? [0, 6, 10, 16, 22, 26]
-        : this.currentGenre === 'Lo-Fi'
+        : this.currentGenre === 'Classic'
           ? [0, 7, 16, 23]
           : [0, 4, 8, 12, 16, 20, 24, 28];
 
@@ -101,7 +101,7 @@ class AudioEngine {
 
     // Snare / rimshot on 4 & 12
     if (step % 16 === 4 || step % 16 === 12) {
-      this.playSnare(ctx, now, vol * (this.currentGenre === 'Lo-Fi' ? 0.35 : 0.55));
+      this.playSnare(ctx, now, vol * (this.currentGenre === 'Classic' ? 0.35 : 0.55));
     }
 
     // Crisp hi-hat
@@ -119,7 +119,7 @@ class AudioEngine {
       this.playPadChord(ctx, now, [root * 2, root * 2.5, root * 3], vol * 0.24);
     }
 
-    if (step % 4 === 0 || (this.currentGenre === 'Synthwave' && step % 2 === 0)) {
+    if (step % 4 === 0 || (this.currentGenre === 'Electronic' && step % 2 === 0)) {
       this.playBass(ctx, now, root, vol * 0.32);
     }
 

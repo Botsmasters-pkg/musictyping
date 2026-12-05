@@ -1,128 +1,147 @@
-import { BarChart3, Disc3, Headphones, Keyboard, Music2, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import type { KeySound, ThemeId } from '../types';
+import { Clock, Dices, Eye, Heart, Plus, Search } from 'lucide-react';
+import { useState } from 'react';
 
-export type AppTab = 'play' | 'songs' | 'studio' | 'stats';
+export type PageRoute =
+  | 'home'
+  | 'popular'
+  | 'browse'
+  | 'decades'
+  | 'artists'
+  | 'artist-detail'
+  | 'song'
+  | 'custom'
+  | 'viewed'
+  | 'favorites'
+  | 'history'
+  | 'guide'
+  | 'search';
 
 interface HeaderProps {
-  activeTab: AppTab;
-  onTabChange: (tab: AppTab) => void;
-  theme: ThemeId;
-  onThemeChange: (theme: ThemeId) => void;
-  musicEnabled: boolean;
-  onToggleMusic: () => void;
-  keySound: KeySound;
-  onCycleKeySound: () => void;
+  route: PageRoute;
+  searchQuery: string;
+  onNavigate: (route: PageRoute) => void;
+  onRandomSong: () => void;
+  onSearchSubmit: (q: string) => void;
 }
 
-const THEMES: Array<{ id: ThemeId; label: string }> = [
-  { id: 'midnight', label: 'Midnight Studio' },
-  { id: 'neon', label: 'Neon Synth' },
-  { id: 'lofi', label: 'Lo-Fi Paper' },
-  { id: 'emerald', label: 'Emerald Terminal' },
-  { id: 'sunset', label: 'Sunset Vinyl' },
-];
-
-const SOUND_LABELS: Record<KeySound, string> = {
-  thock: 'Thock',
-  mechanical: 'Clicky',
-  typewriter: 'Typewriter',
-  synth: 'Synth Keys',
-  off: 'SFX Off',
-};
-
 export function Header({
-  activeTab,
-  onTabChange,
-  theme,
-  onThemeChange,
-  musicEnabled,
-  onToggleMusic,
-  keySound,
-  onCycleKeySound,
+  route,
+  searchQuery,
+  onNavigate,
+  onRandomSong,
+  onSearchSubmit,
 }: HeaderProps) {
+  const [draft, setDraft] = useState(searchQuery);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSearchSubmit(draft);
+  };
+
   return (
-    <header className="site-header">
-      <div className="header-inner">
-        <button type="button" className="brand-btn" onClick={() => onTabChange('play')}>
-          <div className="brand-logo">
-            <Music2 size={20} />
+    <>
+      <header id="nav">
+        <div className="nav-bar">
+          <button type="button" className="brand" onClick={() => onNavigate('home')}>
+            <span className="brand-icon">♫</span>
+            <span>LyricsTyping</span>
+          </button>
+
+          <nav className="nav-links" aria-label="Main navigation">
+            <button
+              type="button"
+              className={`nav-link ${route === 'home' ? 'active' : ''}`}
+              onClick={() => onNavigate('home')}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${route === 'popular' ? 'active' : ''}`}
+              onClick={() => onNavigate('popular')}
+            >
+              Popular
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${route === 'browse' ? 'active' : ''}`}
+              onClick={() => onNavigate('browse')}
+            >
+              A–Z
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${route === 'decades' ? 'active' : ''}`}
+              onClick={() => onNavigate('decades')}
+            >
+              Decades
+            </button>
+            <button
+              type="button"
+              className="nav-link"
+              onClick={onRandomSong}
+              title="Random Song"
+              aria-label="Random Song"
+            >
+              <Dices size={16} />
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${route === 'custom' ? 'active' : ''}`}
+              onClick={() => onNavigate('custom')}
+            >
+              <Plus size={15} />
+              Add Song
+            </button>
+          </nav>
+
+          <div className="nav-right">
+            <button
+              type="button"
+              className={`nav-icon ${route === 'viewed' ? 'active' : ''}`}
+              onClick={() => onNavigate('viewed')}
+              title="Viewed Songs"
+              aria-label="Viewed Songs"
+            >
+              <Eye size={17} />
+            </button>
+            <button
+              type="button"
+              className={`nav-icon ${route === 'favorites' ? 'active' : ''}`}
+              onClick={() => onNavigate('favorites')}
+              title="Favorites"
+              aria-label="Favorites"
+            >
+              <Heart size={17} />
+            </button>
+            <button
+              type="button"
+              className={`nav-icon ${route === 'history' ? 'active' : ''}`}
+              onClick={() => onNavigate('history')}
+              title="Play History"
+              aria-label="Play History"
+            >
+              <Clock size={17} />
+            </button>
           </div>
-          <div className="brand-text">
-            <span className="brand-title">LyricsTyping</span>
-            <span className="brand-sub">Music Rhythm Typing Studio</span>
-          </div>
-        </button>
-
-        <nav className="nav-pills" aria-label="Main navigation">
-          <button
-            type="button"
-            className={`nav-pill ${activeTab === 'play' ? 'active' : ''}`}
-            onClick={() => onTabChange('play')}
-          >
-            <Keyboard size={15} />
-            Play
-          </button>
-          <button
-            type="button"
-            className={`nav-pill ${activeTab === 'songs' ? 'active' : ''}`}
-            onClick={() => onTabChange('songs')}
-          >
-            <Disc3 size={15} />
-            Songs
-          </button>
-          <button
-            type="button"
-            className={`nav-pill ${activeTab === 'studio' ? 'active' : ''}`}
-            onClick={() => onTabChange('studio')}
-          >
-            <Sparkles size={15} />
-            Custom Studio
-          </button>
-          <button
-            type="button"
-            className={`nav-pill ${activeTab === 'stats' ? 'active' : ''}`}
-            onClick={() => onTabChange('stats')}
-          >
-            <BarChart3 size={15} />
-            Stats & Ranks
-          </button>
-        </nav>
-
-        <div className="header-controls">
-          <button
-            type="button"
-            className={`icon-chip ${musicEnabled ? 'active' : ''}`}
-            onClick={onToggleMusic}
-            title="Toggle synthesized rhythm beat"
-          >
-            {musicEnabled ? <Headphones size={15} /> : <VolumeX size={15} />}
-            <span>{musicEnabled ? 'Beat On' : 'Beat Muted'}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`icon-chip ${keySound !== 'off' ? 'active' : ''}`}
-            onClick={onCycleKeySound}
-            title="Cycle keystroke sound profile"
-          >
-            <Volume2 size={15} />
-            <span>{SOUND_LABELS[keySound]}</span>
-          </button>
-
-          <select
-            aria-label="Theme selector"
-            className="theme-select"
-            value={theme}
-            onChange={(e) => onThemeChange(e.target.value as ThemeId)}
-          >
-            {THEMES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
         </div>
+      </header>
+
+      <div className="search-bar">
+        <form className="search-form" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            className="search-input"
+            placeholder="Search songs by title or artist..."
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button type="submit" className="search-btn">
+            <Search size={15} style={{ verticalAlign: 'middle', marginRight: '6px' }} />
+            Search
+          </button>
+        </form>
       </div>
-    </header>
+    </>
   );
 }

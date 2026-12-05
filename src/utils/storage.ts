@@ -1,15 +1,17 @@
 import type { Achievement, RunResult, Song, UserPreferences } from '../types';
 
-const PREFS_KEY = 'lyricstyping_prefs_v1';
-const RESULTS_KEY = 'lyricstyping_results_v1';
-const CUSTOM_SONGS_KEY = 'lyricstyping_custom_songs_v1';
+const PREFS_KEY = 'lyricstyping_prefs_v2';
+const RESULTS_KEY = 'lyricstyping_results_v2';
+const CUSTOM_SONGS_KEY = 'lyricstyping_custom_songs_v2';
+const FAVORITES_KEY = 'lyricstyping_favorites_v1';
+const VIEWED_KEY = 'lyricstyping_viewed_v1';
 
 export const DEFAULT_PREFS: UserPreferences = {
   theme: 'midnight',
-  keySound: 'thock',
+  keySound: 'off',
   musicEnabled: true,
   musicVolume: 0.35,
-  sfxVolume: 0.55,
+  sfxVolume: 0.45,
   options: {
     punctuation: true,
     capitalization: true,
@@ -87,7 +89,6 @@ export function loadCustomSongs(): Song[] {
 
 export function saveCustomSongs(songs: Song[]): void {
   try {
-    // Do not persist ephemeral blob URLs across reloads
     const serializable = songs.map((s) => ({
       ...s,
       audioUrl: s.audioUrl?.startsWith('blob:') ? undefined : s.audioUrl,
@@ -98,10 +99,55 @@ export function saveCustomSongs(songs: Song[]): void {
   }
 }
 
+export function loadFavorites(): string[] {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toggleFavoriteSong(songId: string): string[] {
+  const current = loadFavorites();
+  const exists = current.includes(songId);
+  const next = exists ? current.filter((id) => id !== songId) : [songId, ...current];
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+  return next;
+}
+
+export function loadViewedSongs(): string[] {
+  try {
+    const raw = localStorage.getItem(VIEWED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordViewedSong(songId: string): string[] {
+  const current = loadViewedSongs().filter((id) => id !== songId);
+  const next = [songId, ...current].slice(0, 50);
+  try {
+    localStorage.setItem(VIEWED_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+  return next;
+}
+
 export function getBestResultForSong(results: RunResult[], songId: string): RunResult | undefined {
   return results
     .filter((r) => r.songId === songId)
-    .sort((a, b) => b.wpm - a.wpm || b.accuracy - a.accuracy)[0];
+    .sort((a, b) => b.score - a.score || b.wpm - a.wpm)[0];
 }
 
 export function computeAchievements(results: RunResult[], customSongsCount: number): Achievement[] {
@@ -109,13 +155,12 @@ export function computeAchievements(results: RunResult[], customSongsCount: numb
   const bestCombo = results.reduce((max, r) => Math.max(max, r.maxCombo), 0);
   const uniqueSongs = new Set(results.map((r) => r.songId)).size;
   const hasPerfectAcc = results.some((r) => r.accuracy === 100);
-  const hasRaceWin = results.some((r) => r.raceWon === true);
 
   return [
     {
       id: 'first-track',
       title: 'Soundcheck Complete',
-      description: 'Finish your first lyrics typing run.',
+      description: 'Finish your first song typing run.',
       icon: '🎵',
       unlocked: results.length >= 1,
     },
@@ -148,13 +193,6 @@ export function computeAchievements(results: RunResult[], customSongsCount: numb
       unlocked: bestCombo >= 100,
     },
     {
-      id: 'race-champ',
-      title: 'Headliner',
-      description: 'Win a Bot Race match.',
-      icon: '🏆',
-      unlocked: hasRaceWin,
-    },
-    {
       id: 'crate-digger',
       title: 'Crate Digger',
       description: 'Complete at least 5 different tracks.',
@@ -163,8 +201,8 @@ export function computeAchievements(results: RunResult[], customSongsCount: numb
     },
     {
       id: 'studio-producer',
-      title: 'Studio Producer',
-      description: 'Create a custom song in Custom Studio.',
+      title: 'Custom DJ',
+      description: 'Import a custom YouTube song or lyrics.',
       icon: '🎛️',
       unlocked: customSongsCount >= 1,
     },
